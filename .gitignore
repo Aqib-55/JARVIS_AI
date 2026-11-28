@@ -65,8 +65,11 @@ recordings/
 *.wav
 *.mp3
 
-# Packaging output directories (never commit compiled binaries or models)
+# Packaging output directories & distribution archives (never commit binaries, ZIPs, or models)
 deployment/
+*.zip
+*.sha256
+pytest-report.xml
 
 # Generated voice samples
 artifacts/voice_samples/
