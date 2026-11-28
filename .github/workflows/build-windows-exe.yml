@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - feature/complete-local-ai-migration
+    tags:
+      - "v*"
   workflow_dispatch:
 
 jobs:
@@ -177,11 +179,25 @@ jobs:
           if (-not (Test-Path $zipPath) -or (Get-Item $zipPath).Length -eq 0) {
             throw "Distribution ZIP creation failed: $zipPath"
           }
-          Write-Host "Created clean distribution ZIP: $zipPath ($([math]::Round((Get-Item $zipPath).Length / 1MB, 2)) MB)"
+          $zipSizeMB = [math]::Round((Get-Item $zipPath).Length / 1MB, 2)
+          $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $shaPath = "$zipPath.sha256"
+          Set-Content -Path $shaPath -Value "$zipHash  JARVIS_AI-Windows-x64.zip" -Encoding ascii
+          Write-Host "Created clean distribution ZIP: $zipPath ($zipSizeMB MB)"
+          Write-Host "SHA-256: $zipHash"
+
+          @(
+            "### JARVIS AI Windows x64 Build Summary",
+            "- **Executable:** ``$($exe.Name)``",
+            "- **Archive:** ``JARVIS_AI-Windows-x64.zip`` ($zipSizeMB MB)",
+            "- **SHA-256:** ``$zipHash``"
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       - name: Upload JARVIS_AI-Windows-x64 artifact
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS_AI-Windows-x64
-          path: JARVIS_AI-Windows-x64.zip
+          path: |
+            JARVIS_AI-Windows-x64.zip
+            JARVIS_AI-Windows-x64.zip.sha256
           if-no-files-found: error

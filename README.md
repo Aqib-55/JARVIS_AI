@@ -2,6 +2,30 @@
 
 A 100% local, privacy-focused personal AI task-execution assistant for Windows and Python 3.13. JARVIS runs completely offline for AI reasoning (Ollama + Qwen 3.5 4B), wake-word detection (openWakeWord), speech recognition (Faster-Whisper), speech synthesis (Piper TTS), and persistent memory (SQLite), while enforcing a 4-tier security model across 26 sandboxed tools.
 
+> **Note on Runtime Prerequisites:** Whether running from Python source or the portable Windows distribution ZIP, **Ollama (`qwen3.5:4b`) and local STT/TTS/wake-word models are separate external prerequisites** and are not bundled inside the executable or repository.
+
+---
+
+## Key Capabilities & Technologies
+- **Local LLM Reasoning:** Ollama + `qwen3.5:4b` with native function calling and streaming (`LOCAL_AI_ONLY=true` loopback enforcement).
+- **Native Windows Desktop UI:** PySide6 (Qt 6.12) dark-themed desktop interface ([desktop_main.py](desktop_main.py)) alongside the preserved CLI ([main.py](main.py)).
+- **26 Sandboxed Tools (4 Categories):** File management, system automation, productivity (notes/reminders/tasks/calculator/datetime), and development assistance.
+- **4-Tier Security & Emergency Stop:** Level 0–3 permission gates with modal GUI confirmation for Level 2/3 actions and an instant Emergency Stop toggle.
+- **Hands-Free & Push-to-Talk Voice:** Local `"Hey JARVIS"` wake-word detection (`openWakeWord`), `Faster-Whisper` CPU INT8 STT, `Silero VAD`, and `Piper TTS`.
+- **Persistent SQLite Memory:** Local facts, preferences, conversation history, and task audit logs stored in `%LOCALAPPDATA%\JARVIS_AI\data\jarvis.db` (packaged) or `data/jarvis.db` (source).
+
+---
+
+## Desktop Interface Preview
+
+| Overview & Live Health Cards | Chat, Native Tool Execution & Voice Orb |
+|---|---|
+| ![Overview](artifacts/desktop_screenshots/01_overview.png) | ![Chat](artifacts/desktop_screenshots/02_chat.png) |
+
+| 26 Registered Tools & Tiers | Level 3 Approval Modal |
+|---|---|
+| ![Tools](artifacts/desktop_screenshots/03_tools.png) | ![Approval Dialog](artifacts/desktop_screenshots/06_approval_dialog.png) |
+
 ---
 
 ## Architecture Overview
@@ -188,13 +212,7 @@ See [DESKTOP_APP_SETUP.md](DESKTOP_APP_SETUP.md), [LOCAL_AI_SETUP.md](LOCAL_AI_S
 - `/clear` — Clear the conversation window and begin a new session
 - `/exit` — Shut down JARVIS safely
 
-See [LOCAL_AI_SETUP.md](LOCAL_AI_SETUP.md) and [HANDS_FREE_VOICE_SETUP.md](HANDS_FREE_VOICE_SETUP.md) for full details.
-
----
-
-## Offline Capabilities & Tool Notes
-- **100% Local / Offline:** Ollama LLM (`qwen3.5:4b`), openWakeWord, Silero VAD, Faster-Whisper STT, Piper TTS, SQLite memory, and 25 of 26 tools (file management, calculator, datetime, system specs/processes/local apps, productivity, and local Python tools).
-- **Network-Dependent Tool:** `open_website` opens an HTTP/HTTPS URL in your default browser and intentionally requires internet connectivity for remote websites.
+See [WINDOWS_BUILD_AND_INSTALL.md](WINDOWS_BUILD_AND_INSTALL.md) (for portable Windows ZIP installation), [DESKTOP_APP_SETUP.md](DESKTOP_APP_SETUP.md), [LOCAL_AI_SETUP.md](LOCAL_AI_SETUP.md), and [HANDS_FREE_VOICE_SETUP.md](HANDS_FREE_VOICE_SETUP.md) for full details.
 
 ---
 
@@ -203,3 +221,12 @@ See [LOCAL_AI_SETUP.md](LOCAL_AI_SETUP.md) and [HANDS_FREE_VOICE_SETUP.md](HANDS
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v
 ```
+
+See [TESTING.md](TESTING.md) for CI checks and verification coverage.
+
+---
+
+## Reporting Bugs & Issues
+
+Report bugs or installation issues via GitHub Issues:
+`https://github.com/Aqib-55/JARVIS_AI/issues`
