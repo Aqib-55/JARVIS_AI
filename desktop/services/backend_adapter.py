@@ -138,6 +138,7 @@ class BackendAdapter(QObject):
 
         self._mic = MicrophoneCapture(on_audio_level=self._on_mic_rms)
         self._wake_detector = OpenWakeWordDetector()
+        self._voice_init_error: str = ""
 
         if voice_controller is not None:
             self._voice = voice_controller
@@ -156,10 +157,12 @@ class BackendAdapter(QObject):
                     on_speech_unavailable=self._on_speech_unavailable,
                 )
             except Exception as e:
+                self._voice_init_error = str(e)
                 logger.warning("VoiceController init failed: %s", e)
                 self._voice = None
         else:
             self._voice = None
+            self._voice_init_error = "Voice subsystem is disabled (VOICE_ENABLED=false)."
 
         if hands_free is not None:
             self._hands_free: HandsFreeConversationManager | None = hands_free
@@ -177,8 +180,7 @@ class BackendAdapter(QObject):
         else:
             self._hands_free = None
 
-        if self._voice is not None:
-            self._agent.set_voice_diagnostics_provider(self._combined_voice_diagnostics)
+        self._agent.set_voice_diagnostics_provider(self._combined_voice_diagnostics)
 
     # ------------------------------------------------------------------
     #  Initialization & Shutdown
@@ -330,7 +332,14 @@ class BackendAdapter(QObject):
     # ------------------------------------------------------------------
 
     def _combined_voice_diagnostics(self) -> dict[str, Any]:
-        diag = self._voice.get_diagnostics() if self._voice else {}
+        if self._voice is not None:
+            diag = self._voice.get_diagnostics()
+        else:
+            diag = {
+                "stt_available": False,
+                "tts_available": False,
+                "voice_init_error": self._voice_init_error,
+            }
         if self._hands_free is not None:
             hf = self._hands_free.get_status()
             diag.update(
@@ -348,6 +357,19 @@ class BackendAdapter(QObject):
         s = self._agent.get_status()
         vd = self._voice.get_diagnostics() if self._voice else {}
         hf = self._hands_free.get_status() if self._hands_free else {}
+
+        error_parts = [
+            msg
+            for msg in (
+                str(hf.get("last_error") or ""),
+                self._voice_init_error if self._voice is None else "",
+                str(vd.get("stt_error") or "") if not vd.get("stt_available", False) else "",
+                str(vd.get("tts_error") or "") if not vd.get("tts_available", False) else "",
+            )
+            if msg
+        ]
+        # Avoid failing health display solely for absent optional user-downloaded models if wake works
+        combined_error = error_parts[0] if error_parts else ""
 
         return HealthSnapshot(
             ai_connected=bool(s.get("connected", False)),
@@ -372,7 +394,7 @@ class BackendAdapter(QObject):
             conversation_timeout_seconds=float(
                 hf.get("conversation_timeout_seconds", settings.CONVERSATION_TIMEOUT_SECONDS)
             ),
-            last_error=str(hf.get("last_error", "")),
+            last_error=combined_error,
         )
 
     def refresh_health_async(self) -> None:
@@ -482,7 +504,9 @@ class BackendAdapter(QObject):
     def trigger_push_to_talk(self) -> bool:
         """Run one push-to-talk capture/transcribe/respond/speak cycle off UI thread."""
         if self._voice is None:
-            self.speech_unavailable.emit("Voice subsystem is disabled.")
+            self.speech_unavailable.emit(
+                self._voice_init_error or "Voice subsystem is disabled."
+            )
             return False
 
         with self._request_lock:

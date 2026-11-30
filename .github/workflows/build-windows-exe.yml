@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/complete-local-ai-migration
+      - fix/windows-voice-runtime-packaging
     tags:
       - "v*"
   workflow_dispatch:
@@ -64,7 +65,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          python -m pytest tests/test_settings.py tests/test_runtime_paths.py tests/test_desktop_ui.py tests/test_registry.py tests/test_permissions.py tests/test_agent_lifecycle.py -v
+          python -m pytest tests/test_settings.py tests/test_runtime_paths.py tests/test_voice_packaging_and_diagnostics.py tests/test_desktop_ui.py tests/test_registry.py tests/test_permissions.py tests/test_agent_lifecycle.py -v
 
       - name: Compile standalone Windows x64 executable with pyside6-deploy (Nuitka + MSVC)
         shell: cmd
@@ -102,9 +103,18 @@ jobs:
           try {
             $env:JARVIS_HOME = $smokeHome
             $env:QT_QPA_PLATFORM = "offscreen"
-            $proc = Start-Process -FilePath $exe.FullName -ArgumentList "--packaging-smoke-test" -WorkingDirectory $outsideCwd -NoNewWindow -Wait -PassThru
+            $smokeOutFile = Join-Path $env:RUNNER_TEMP "jarvis_smoke_stdout.log"
+            $smokeErrFile = Join-Path $env:RUNNER_TEMP "jarvis_smoke_stderr.log"
+            $proc = Start-Process -FilePath $exe.FullName -ArgumentList "--packaging-smoke-test" -WorkingDirectory $outsideCwd -NoNewWindow -Wait -PassThru -RedirectStandardOutput $smokeOutFile -RedirectStandardError $smokeErrFile
+            $smokeOut = if (Test-Path $smokeOutFile) { Get-Content $smokeOutFile -Raw } else { "" }
+            $smokeErr = if (Test-Path $smokeErrFile) { Get-Content $smokeErrFile -Raw } else { "" }
+            if ($smokeOut) { Write-Host $smokeOut.TrimEnd() }
+            if ($smokeErr) { Write-Host "::notice::Smoke test stderr: $($smokeErr.TrimEnd())" }
             if ($proc.ExitCode -ne 0) {
-              throw "Executable packaging smoke test failed with exit code $($proc.ExitCode)"
+              throw "Executable packaging smoke test failed with exit code $($proc.ExitCode). Stderr: $smokeErr"
+            }
+            if ($smokeOut -notmatch "SMOKE_CHECK runtime_imports=PASS") {
+              throw "Executable packaging smoke test did not verify voice runtime imports! Stdout: $smokeOut"
             }
           } finally {
             Remove-Item Env:JARVIS_HOME -ErrorAction SilentlyContinue

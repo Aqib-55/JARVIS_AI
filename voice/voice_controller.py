@@ -36,6 +36,51 @@ class VoiceMode(str, Enum):
     CONTINUOUS = "continuous"
 
 
+class UnavailableSTTEngine(BaseSTTEngine):
+    """Fallback placeholder recording an STT initialization error without crashing TTS."""
+
+    def __init__(self, reason: str) -> None:
+        self.last_error = reason
+
+    def listen_and_transcribe(
+        self,
+        timeout: float = 5.0,
+        phrase_time_limit: float = 12.0,
+        cancel_event: threading.Event | None = None,
+    ) -> str:
+        raise RuntimeError(self.last_error)
+
+    def is_available(self) -> bool:
+        return False
+
+
+class UnavailableTTSEngine(BaseTTSEngine):
+    """Fallback placeholder recording a TTS initialization error without crashing STT."""
+
+    def __init__(self, reason: str) -> None:
+        self.last_error = reason
+
+    def speak(
+        self,
+        text: str,
+        interrupt_event: threading.Event | None = None,
+        on_playback_start: Callable[[], None] | None = None,
+    ) -> bool:
+        return False
+
+    def stop(self) -> None:
+        pass
+
+    def set_rate(self, rate: int) -> None:
+        pass
+
+    def set_volume(self, volume: float) -> None:
+        pass
+
+    def is_available(self) -> bool:
+        return False
+
+
 class VoiceController:
     """
     Orchestrates speech input, voice commands, agent execution,
@@ -53,8 +98,33 @@ class VoiceController:
         on_speech_unavailable: Callable[[str], None] | None = None,
     ) -> None:
         self._agent = agent
-        self._stt = stt_engine or get_stt_engine()
-        self._tts = tts_engine or get_tts_engine()
+        self._stt_error: str = ""
+        self._tts_error: str = ""
+
+        if stt_engine is not None:
+            self._stt = stt_engine
+        else:
+            try:
+                self._stt = get_stt_engine()
+            except Exception as exc:
+                self._stt_error = str(exc)
+                logger.error("STT subsystem initialization failed: %s", exc)
+                self._stt = UnavailableSTTEngine(self._stt_error)
+
+        if tts_engine is not None:
+            self._tts = tts_engine
+        else:
+            try:
+                self._tts = get_tts_engine()
+            except Exception as exc:
+                self._tts_error = str(exc)
+                logger.error("TTS subsystem initialization failed: %s", exc)
+                self._tts = UnavailableTTSEngine(self._tts_error)
+
+        if stt_engine is None and tts_engine is None and self._stt_error and self._tts_error:
+            raise RuntimeError(
+                f"Voice subsystems unavailable — STT: {self._stt_error} | TTS: {self._tts_error}"
+            )
         self._mode = mode
         self._state = AudioState.IDLE
 
@@ -308,13 +378,34 @@ class VoiceController:
     #  Diagnostics
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _extract_engine_error(engine: Any, is_ok: bool, init_err: str) -> str:
+        if is_ok:
+            return ""
+        if init_err:
+            return init_err
+        detail_fn = getattr(engine, "get_status_detail", None)
+        if callable(detail_fn):
+            try:
+                ok, detail = detail_fn()
+                if not ok and isinstance(detail, str) and detail:
+                    return detail
+            except Exception:
+                pass
+        raw_err = getattr(engine, "last_error", "")
+        return raw_err if isinstance(raw_err, str) else ""
+
     def get_diagnostics(self) -> dict[str, Any]:
         """Check availability and status of audio subsystems."""
+        stt_ok = bool(self._stt.is_available())
+        tts_ok = bool(self._tts.is_available())
         return {
             "mode": self._mode.value,
             "state": self._state.value,
-            "stt_available": self._stt.is_available(),
-            "tts_available": self._tts.is_available(),
+            "stt_available": stt_ok,
+            "tts_available": tts_ok,
             "stt_engine": type(self._stt).__name__,
             "tts_engine": type(self._tts).__name__,
+            "stt_error": self._extract_engine_error(self._stt, stt_ok, self._stt_error),
+            "tts_error": self._extract_engine_error(self._tts, tts_ok, self._tts_error),
         }
