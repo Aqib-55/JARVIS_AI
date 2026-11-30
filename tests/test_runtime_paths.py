@@ -113,6 +113,8 @@ def test_prebuild_icon_script_and_smoke_test_from_outside_cwd(tmp_path: Path):
         timeout=30,
     )
     assert smoke.returncode == 0, f"STDOUT: {smoke.stdout}\nSTDERR: {smoke.stderr}"
+    assert "SMOKE_CHECK runtime_imports=PASS" in smoke.stdout
+    assert "MISSING_MODELS" in smoke.stdout
     assert "PASS: Packaging smoke test succeeded" in smoke.stdout
     assert (smoke_home / ".env").is_file()
     assert not (outside_cwd / "data").exists()

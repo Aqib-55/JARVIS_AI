@@ -27,6 +27,39 @@ from config.settings import settings
 logger = logging.getLogger(__name__)
 
 
+def diagnose_piper_import() -> tuple[bool, str]:
+    """
+    Verify Piper TTS and its native eSpeak/ONNX dependencies can be imported
+    without masking transitive ImportError/OSError causes.
+    """
+    try:
+        import piper  # noqa: F401
+        from piper import PiperVoice  # noqa: F401
+        from piper.phonemize_espeak import ESPEAK_DATA_DIR  # noqa: F401
+        import piper.espeakbridge  # noqa: F401
+
+        _ = PiperVoice
+        _ = ESPEAK_DATA_DIR
+        return True, ""
+    except ImportError as exc:
+        missing_name = getattr(exc, "name", "") or ""
+        if isinstance(exc, ModuleNotFoundError) and missing_name == "piper":
+            return (
+                False,
+                f"piper-tts is not installed ({type(exc).__name__}: {exc}). "
+                "Install it with: pip install piper-tts",
+            )
+        return (
+            False,
+            f"Piper TTS runtime import failed ({type(exc).__name__}: {exc})",
+        )
+    except Exception as exc:
+        return (
+            False,
+            f"Piper TTS initialization error ({type(exc).__name__}: {exc})",
+        )
+
+
 def verify_piper_model_files(
     model_dir: Path,
     voice_name: str,
@@ -184,11 +217,32 @@ class PiperEngine(BaseTTSEngine):
 
     @staticmethod
     def _package_installed() -> bool:
-        try:
-            import piper  # noqa: F401
-            return True
-        except ImportError:
-            return False
+        ok, _ = diagnose_piper_import()
+        return ok
+
+    @staticmethod
+    def get_package_error() -> str:
+        _, err = diagnose_piper_import()
+        return err
+
+    def get_status_detail(self) -> tuple[bool, str]:
+        """Return (is_ready, diagnostic_detail) distinguishing package vs model issues."""
+        ok_pkg, pkg_err = diagnose_piper_import()
+        if not ok_pkg:
+            self.last_error = pkg_err
+            return False, pkg_err
+        ok, _, issues = verify_piper_model_files(self._model_dir, self._voice_name)
+        if not ok:
+            msg = (
+                f"Piper voice model '{self._voice_name}' is missing or incomplete in '{self._model_dir}'. "
+                f"Expected: {self._voice_name}.onnx and {self._voice_name}.onnx.json "
+                f"(missing/invalid: {', '.join(issues)}). "
+                "Automatic download at runtime is disabled. "
+                "Run 'python setup_local_models.py' once to download the Piper voice model."
+            )
+            self.last_error = msg
+            return False, msg
+        return True, "Ready"
 
     def _find_model_file(self) -> str | None:
         """Locate and validate both .onnx and .onnx.json files for the configured voice."""
@@ -213,10 +267,10 @@ class PiperEngine(BaseTTSEngine):
         if self._piper_voice is None:
             with self._lock:
                 if self._piper_voice is None:
-                    if not self._package_installed():
-                        raise RuntimeError(
-                            "piper-tts is not installed. Install it with: pip install piper-tts"
-                        )
+                    ok_pkg, pkg_err = diagnose_piper_import()
+                    if not ok_pkg:
+                        self.last_error = pkg_err
+                        raise RuntimeError(pkg_err)
                     onnx_path = self._validate_model_files()
                     config_path = Path(f"{onnx_path}.json")
                     from piper import PiperVoice
@@ -230,9 +284,7 @@ class PiperEngine(BaseTTSEngine):
 
     def is_available(self) -> bool:
         """Return True only when piper-tts is installed AND both model files exist."""
-        if not self._package_installed():
-            return False
-        ok, _, _ = verify_piper_model_files(self._model_dir, self._voice_name)
+        ok, _ = self.get_status_detail()
         return ok
 
     def set_rate(self, rate: int) -> None:
@@ -412,17 +464,19 @@ def get_tts_engine(name: str | None = None, **kwargs: Any) -> BaseTTSEngine:
 
     if engine_name == "piper":
         engine = PiperEngine(**kwargs)
-        if not engine._package_installed():
-            raise RuntimeError(
-                "piper-tts is not installed. Install it with: pip install piper-tts"
-            )
-        if not engine.is_available():
+        ok_pkg, pkg_err = diagnose_piper_import()
+        if not ok_pkg:
+            engine.last_error = pkg_err
+            raise RuntimeError(pkg_err)
+        ok_ready, detail = engine.get_status_detail()
+        if not ok_ready:
             logger.warning(
                 "Piper voice '%s' files missing in '%s'. "
                 "Run 'python setup_local_models.py' to download them. "
-                "Automatic runtime download is disabled.",
+                "Automatic runtime download is disabled. (%s)",
                 engine._voice_name,
                 engine._model_dir,
+                detail,
             )
         return engine
 

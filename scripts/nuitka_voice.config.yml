@@ -1,0 +1,20 @@
+# Custom Nuitka package configuration for JARVIS AI local voice dependencies.
+# Loaded via --user-package-configuration-file=scripts/nuitka_voice.config.yml in pysidedeploy.spec.
+---
+- module-name: 'ctranslate2'
+  dlls:
+    - from_filenames:
+        prefixes:
+          - 'ctranslate2'
+          - 'libiomp5md'
+          - 'cudnn64_9'
+      dest_path: 'ctranslate2'
+      when: 'win32'
+
+- module-name: 'huggingface_hub.utils'
+  implicit-imports:
+    - depends:
+        - 'httpx2'
+        - 'httpcore2'
+        - 'huggingface_hub.constants'
+        - 'huggingface_hub.errors'

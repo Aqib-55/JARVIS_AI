@@ -523,7 +523,12 @@ class HandsFreeConversationManager:
             stt_ok = stt.is_available()
             if stt_ok and isinstance(stt, FasterWhisperEngine):
                 stt._get_model()
-            results["stt"] = {"ok": stt_ok, "engine": type(stt).__name__}
+            stt_err = getattr(stt, "last_error", "")
+            results["stt"] = {
+                "ok": stt_ok,
+                "engine": type(stt).__name__,
+                "error": stt_err if isinstance(stt_err, str) and not stt_ok else "",
+            }
         except Exception as e:
             results["stt"] = {"ok": False, "engine": type(stt).__name__, "error": str(e)}
 
