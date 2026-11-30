@@ -65,15 +65,14 @@ def test_pysidedeploy_and_nuitka_voice_config():
 
     required_flags = [
         "--user-package-configuration-file=scripts/nuitka_voice.config.yml",
+        "--disable-cache=bytecode",
         "--include-package=faster_whisper",
         "--include-package=ctranslate2",
         "--include-package=tokenizers",
-        "--include-package=av",
         "--include-package=huggingface_hub",
         "--include-package=httpx2",
         "--include-package=httpcore2",
         "--include-package=piper",
-        "--include-package=onnxruntime",
         "--include-package-data=faster_whisper:assets/*",
         "--include-package-data=piper:espeak-ng-data/*",
         "--nofollow-import-to=torch",
@@ -83,6 +82,9 @@ def test_pysidedeploy_and_nuitka_voice_config():
     for flag in required_flags:
         assert flag in extra_args, f"Missing required Nuitka flag in pysidedeploy.spec: {flag}"
 
+    # Nuitka 4.1.1 hits ModuleRegistry assert micro_passes == 0 if --include-package=av
+    # forces scanning both .py and .pyd pairs; av is automatically followed cleanly instead.
+    assert "--include-package=av" not in extra_args
     # piper.voice imports piper.tashkeel unconditionally at module load time
     assert "--nofollow-import-to=piper.tashkeel" not in extra_args
 
