@@ -18,3 +18,9 @@
         - 'httpcore2'
         - 'huggingface_hub.constants'
         - 'huggingface_hub.errors'
+
+- module-name: 'av._core'
+  implicit-imports:
+    - depends:
+        - 'av._cyutil'
+        - 'av.utils'

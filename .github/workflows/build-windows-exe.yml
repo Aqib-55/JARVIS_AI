@@ -108,8 +108,11 @@ jobs:
             $proc = Start-Process -FilePath $exe.FullName -ArgumentList "--packaging-smoke-test" -WorkingDirectory $outsideCwd -NoNewWindow -Wait -PassThru -RedirectStandardOutput $smokeOutFile -RedirectStandardError $smokeErrFile
             $smokeOut = if (Test-Path $smokeOutFile) { Get-Content $smokeOutFile -Raw } else { "" }
             $smokeErr = if (Test-Path $smokeErrFile) { Get-Content $smokeErrFile -Raw } else { "" }
-            if ($smokeOut) { Write-Host $smokeOut.TrimEnd() }
-            if ($smokeErr) { Write-Host "::notice::Smoke test stderr: $($smokeErr.TrimEnd())" }
+            if ($smokeOut) {
+              Write-Host $smokeOut.TrimEnd()
+              Write-Host "::notice::Smoke test stdout: $($smokeOut.TrimEnd() -replace "`r?`n", ' | ')"
+            }
+            if ($smokeErr) { Write-Host "::notice::Smoke test stderr: $($smokeErr.TrimEnd() -replace "`r?`n", ' | ')" }
             if ($proc.ExitCode -ne 0) {
               throw "Executable packaging smoke test failed with exit code $($proc.ExitCode). Stderr: $smokeErr"
             }
