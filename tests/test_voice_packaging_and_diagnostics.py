@@ -98,6 +98,9 @@ def test_pysidedeploy_and_nuitka_voice_config():
     assert set(["ctranslate2", "libiomp5md", "cudnn64_9"]).issubset(
         set(dll_entry["from_filenames"]["prefixes"])
     )
+    assert "av._core" in by_mod
+    av_deps = set(by_mod["av._core"]["implicit-imports"][0]["depends"])
+    assert {"av._cyutil", "av.utils"}.issubset(av_deps)
 
 
 def test_faster_whisper_import_does_not_mask_dll_load_errors(monkeypatch):
