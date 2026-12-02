@@ -72,6 +72,7 @@ def test_pysidedeploy_and_nuitka_voice_config():
         "--include-package=huggingface_hub",
         "--include-package=httpx2",
         "--include-package=httpcore2",
+        "--include-package=filelock",
         "--include-package=piper",
         "--include-package-data=faster_whisper:assets/*",
         "--include-package-data=piper:espeak-ng-data/*",
