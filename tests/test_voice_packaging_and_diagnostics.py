@@ -102,6 +102,14 @@ def test_pysidedeploy_and_nuitka_voice_config():
     assert "av._core" in by_mod
     av_deps = set(by_mod["av._core"]["implicit-imports"][0]["depends"])
     assert {"av._cyutil", "av.utils"}.issubset(av_deps)
+    assert "scipy._external.array_api_compat.numpy" in by_mod
+    aac_deps = set(
+        by_mod["scipy._external.array_api_compat.numpy"]["implicit-imports"][0]["depends"]
+    )
+    assert {
+        "scipy._external.array_api_compat.numpy.fft",
+        "scipy._external.array_api_compat.common._fft",
+    }.issubset(aac_deps)
 
 
 def test_faster_whisper_import_does_not_mask_dll_load_errors(monkeypatch):

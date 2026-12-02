@@ -24,3 +24,11 @@
     - depends:
         - 'av._cyutil'
         - 'av.utils'
+
+- module-name: 'scipy._external.array_api_compat.numpy'
+  implicit-imports:
+    - depends:
+        - 'scipy._external.array_api_compat.numpy.fft'
+        - 'scipy._external.array_api_compat.numpy.linalg'
+        - 'scipy._external.array_api_compat.common._fft'
+        - 'scipy._external.array_api_compat.common._linalg'
